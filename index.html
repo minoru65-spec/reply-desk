@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>返信デスク</title>
-<meta name="claude:search" content="メールの返信を整えるための作業ツールの試作。受け取ったメールと返信案を貼り付け、方針・文体・挨拶を選ぶと、敬語や言い回しの指摘と整えた返信文が表示される。白地に黒と朱色の2カラム構成で、入力欄と結果、保存した履歴が並ぶ。メール校正ツール、ビジネスメール作成支援とも呼べる。">
+<meta name="claude:search" content="メールの返信を整えるための作業ツールの試作。受け取ったメールと返信案を貼り付け、方針・文体・挨拶を選ぶと、敬語や言い回しの指摘と整えた返信文が表示される。整えた文はClaudeで送信前チェックもできる。白地に黒と朱色の2カラム構成で、入力欄と結果、保存した履歴が並ぶ。メール校正ツール、ビジネスメール作成支援とも呼べる。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -35,6 +35,10 @@ summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:
 .chk{display:flex;gap:10px;align-items:center;margin-top:14px;font-weight:700;min-height:44px}
 .chk input{width:22px;height:22px;accent-color:var(--acc)}
 .note{color:var(--sub);font-size:13px;margin:2px 0 0}
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--acc);color:var(--acc);font-weight:700;text-decoration:none}
+.chk-box{margin-top:16px;border:1.5px solid var(--acc);border-radius:12px;padding:14px 16px;background:var(--soft)}
+.chk-box h3{margin-top:0}
+.verdict{font-weight:800;font-size:18px}
 .mode{display:inline-block;font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--soft);color:var(--acc);margin-left:8px;vertical-align:middle}
 button{font:inherit;font-weight:700;min-height:44px;border-radius:10px;cursor:pointer;padding:0 18px;border:1.5px solid var(--ink);background:transparent;color:var(--ink)}
 button.go{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-size:17px;padding:0 24px;margin-top:18px}
@@ -217,7 +221,10 @@ function render(r){
  ${iss.length?`<h3>指摘と修正</h3><ul class="iss">${iss.map(i=>`<li><div class="ba"><del>${esc(i.before)}</del><span aria-hidden="true">→</span><ins>${esc(i.after)}</ins></div><div class="why">${esc(i.reason)}</div></li>`).join('')}</ul>`:(r.mode==='校正モード'?'<p>気になる表現は見つかりませんでした。</p>':'')}
  <h3>整えた返信文</h3>
  <div class="out" id="final" contenteditable="true" aria-label="整えた返信文（編集できます）"></div>
- <p class="note">この欄は直接編集できます。</p>`;
+ <p class="note">この欄は直接編集できます。</p>
+ <div class="btns" style="margin-top:12px">${sample?'<button id="aichk" class="go" style="margin-top:0">Claudeでチェック</button>':'<a class="btn" id="aichk-link" href="https://claude.ai/new" target="_blank" rel="noopener">Claudeでチェック（claude.aiを開く）</a>'}</div>
+ ${sample?'':'<p class="note">この表示ではページ内でClaudeを呼べないため、チェック用の依頼文をコピーしてclaude.aiを開きます。入力欄に依頼文が入っていなければ貼り付けてください。</p>'}
+ <div id="chkres"></div>`;
  $('final').textContent=r.text;
  $('copy').hidden=false;
 }
@@ -274,6 +281,45 @@ JSONのみで答える: {"issues":[{"before":"元の表現","after":"直した�
  if($('keep').checked) save({src,draft,...o,result:r});
 }
 
+function checkPrompt(text){
+ const o={pol:$('pol').value,tone:$('tone').value};
+ const src=$('src').value.trim();
+ return `次の日本語メールの返信文を、送信前の最終チェックとして確認してください。
+観点: 敬語の誤り（二重敬語など）、誤字脱字、失礼に聞こえる表現、元メールへの答え漏れ、分かりにくい文、文体（${o.tone}）との不一致、方針（${o.pol}）との不一致。
+--- 元メール ---
+${src||'(なし)'}
+--- チェックする返信文 ---
+${text}`;
+}
+let beforeFix=null;
+async function aiCheck(){
+ const text=$('final').innerText.trim(); if(!text) return;
+ const b=$('aichk'); b.disabled=true; $('chkres').innerHTML='<p class="empty">Claudeがチェックしています…</p>';
+ try{
+  const j=await sample.json(checkPrompt(text)+`
+---
+JSONのみで答える: {"verdict":"送信してよい|直した方がよい","summary":"全体の一言評価","issues":[{"before":"該当箇所","after":"直し方","reason":"短い理由"}],"revised":"直した全文（直す点がなければ元のまま）"}`,{modelTier:'default'});
+  const iss=Array.isArray(j.issues)?j.issues:[];
+  $('chkres').innerHTML=`<div class="chk-box"><h3>Claudeのチェック結果</h3><p class="verdict"></p><p id="chksum"></p>
+  ${iss.length?`<ul class="iss">${iss.map(i=>`<li><div class="ba"><del>${esc(i.before)}</del><span aria-hidden="true">→</span><ins>${esc(i.after)}</ins></div><div class="why">${esc(i.reason)}</div></li>`).join('')}</ul>`:'<p>指摘はありませんでした。</p>'}
+  ${j.revised&&String(j.revised).trim()!==text?'<div class="btns" style="margin-top:12px"><button id="apply">修正版を返信文に反映</button></div>':''}</div>`;
+  $('chkres').querySelector('.verdict').textContent=String(j.verdict||'');
+  $('chksum').textContent=String(j.summary||'');
+  const ap=$('apply'); if(ap) ap.onclick=()=>{beforeFix=$('final').innerText;$('final').textContent=String(j.revised);ap.textContent='元に戻す';ap.onclick=()=>{$('final').textContent=beforeFix;ap.remove();toast('元に戻しました')};toast('修正版を反映しました')};
+ }catch(e){
+  $('chkres').innerHTML='';
+  toast(e&&e.code==='rate_limited'?'混み合っています。少し待ってから再実行してください':e&&e.code==='not_granted'?'Claudeの利用が許可されませんでした':'チェックできませんでした');
+ }
+ b.disabled=false;
+}
+$('res').addEventListener('click',async e=>{
+ if(e.target.closest('#aichk')){aiCheck();return}
+ const a=e.target.closest('#aichk-link'); if(!a) return;
+ const pr=checkPrompt($('final').innerText.trim());
+ a.href='https://claude.ai/new?q='+encodeURIComponent(pr);
+ try{await navigator.clipboard.writeText(pr);toast('依頼文をコピーしました')}catch(_){}
+});
+
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return []}}
 function store(a){try{localStorage.setItem(KEY,JSON.stringify(a))}catch(e){toast('このブラウザでは保存できませんでした')}}
 function save(e){const a=load();a.unshift({...e,at:Date.now(),id:String(Date.now())});store(a.slice(0,30));drawHist();toast('履歴に保存しました')}
@@ -304,7 +350,8 @@ $('src').value=SAMPLE_SRC;$('draft').value=SAMPLE_DRAFT;$('name').value='山田'
 setMode();drawHist();
 run();
 
-window.claude?.use?.('sample').then(s=>{sample=s; if(!s){$('useai').disabled=true;$('aistate').textContent='この表示ではAIを使えません。ルールと定型文で整えます。'}}).catch(()=>{$('useai').disabled=true});
+const noAI=()=>{$('useai').disabled=true;$('aistate').textContent='この表示ではページ内でAIを使えません。ルールと定型文で整えます。結果の「Claudeでチェック」からclaude.aiで確認できます。'};
+if(window.claude?.use) window.claude.use('sample').then(s=>{sample=s; if(!s) noAI(); else if(last) render(last)}).catch(noAI); else noAI();
 }
 </script>
 </body>
