@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>返信デスク</title>
+<meta name="claude:search" content="メールの返信を整えるための作業ツールの試作。受け取ったメールと返信案を貼り付け、方針・文体・挨拶を選ぶと、敬語や言い回しの指摘と整えた返信文が表示される。白地に黒と朱色の2カラム構成で、入力欄と結果、保存した履歴が並ぶ。メール校正ツール、ビジネスメール作成支援とも呼べる。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#141414,#f3efec);--sub:light-dark(#5d5d5d,#b3aaa5);--line:light-dark(#dcdcdc,#3a302c);--field:light-dark(#f6f6f6,#1d1613);--acc:#ff4a1c;--acc-ink:#ffffff;--soft:light-dark(#fff0eb,#2a1610);--ok:light-dark(#0d7a4f,#6fd3a5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{background:var(--ink);color:var(--bg);padding-block:clamp(22px,3vw,40px)}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:800;margin:0 0 10px;letter-spacing:.01em}
+header p{margin:0;opacity:.8}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,2.5vw,32px);align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+section.card{border:1.5px solid var(--line);border-radius:14px;padding:clamp(18px,2.4vw,28px);background:var(--bg)}
+h2{font-size:21px;margin:0 0 16px;font-weight:800}
+label.f{display:block;font-weight:700;margin:16px 0 6px}
+label.f small{font-weight:400;color:var(--sub);margin-left:6px;font-size:13px}
+textarea,select,input[type=text]{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1.5px solid var(--line);border-radius:10px;padding:10px 12px}
+textarea{min-height:140px;resize:vertical;line-height:1.6}
+select{min-height:46px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:560px){.row3{grid-template-columns:minmax(0,1fr)}}
+details{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.chk{display:flex;gap:10px;align-items:center;margin-top:14px;font-weight:700;min-height:44px}
+.chk input{width:22px;height:22px;accent-color:var(--acc)}
+.note{color:var(--sub);font-size:13px;margin:2px 0 0}
+.mode{display:inline-block;font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--soft);color:var(--acc);margin-left:8px;vertical-align:middle}
+button{font:inherit;font-weight:700;min-height:44px;border-radius:10px;cursor:pointer;padding:0 18px;border:1.5px solid var(--ink);background:transparent;color:var(--ink)}
+button.go{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-size:17px;padding:0 24px;margin-top:18px}
+button.go:disabled{opacity:.55;cursor:wait}
+.btns{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.res-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:6px}
+.res-head h2{margin:0}
+.score{display:flex;gap:18px;flex-wrap:wrap;margin:14px 0 18px}
+.score div{flex:1 1 120px;background:var(--soft);border-radius:12px;padding:12px 14px}
+.score b{display:block;font-size:34px;line-height:1.1;font-weight:800;color:var(--acc)}
+.score span{font-size:13px;color:var(--sub)}
+h3{font-size:16px;margin:20px 0 8px}
+ul.iss{list-style:none;padding:0;margin:0}
+ul.iss li{border-bottom:1px solid var(--line);padding:10px 0}
+.ba{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.ba del{color:var(--sub)}
+.ba ins{text-decoration:none;font-weight:700;color:var(--acc)}
+.why{font-size:14px;color:var(--sub);margin-top:2px}
+.out{white-space:pre-wrap;background:var(--field);border:1.5px solid var(--line);border-radius:10px;padding:14px 16px;line-height:1.8}
+.empty{color:var(--sub)}
+.hist{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.hist article{border:1.5px solid var(--line);border-radius:12px;padding:14px}
+.hist time{font-size:13px;color:var(--sub)}
+.hist p{margin:6px 0 10px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:15px}
+.hist .btns button{min-height:40px;padding:0 12px;font-size:14px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+.sample{font-size:13px;color:var(--sub);margin:0 0 4px}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>メールの返信を整える</h1>
+<p>返信案を校正するか、元メールから新しい返信を作成できます。</p>
+</div></header>
+
+<main class="band"><div class="wrap">
+<div class="grid">
+<section class="card" aria-labelledby="in-h">
+<h2 id="in-h">メールを入力<span class="mode" id="mode">校正モード</span></h2>
+<p class="sample">最初はサンプル文を入れてあります。</p>
+<label class="f" for="src">元メール<small>返信案がある場合は任意</small></label>
+<textarea id="src" placeholder="受け取ったメールを貼り付け"></textarea>
+<label class="f" for="draft">返信案<small>元メールから作る場合は空欄</small></label>
+<textarea id="draft" placeholder="チェックしたい返信文を貼り付け"></textarea>
+<div class="row3">
+<div><label class="f" for="pol">返信の方針</label>
+<select id="pol"><option>おまかせ</option><option>承諾する</option><option>お断りする</option><option>日程を調整する</option><option>お礼を伝える</option><option>確認・質問する</option></select></div>
+<div><label class="f" for="tone">文体</label>
+<select id="tone"><option>ビジネス（社外向け）</option><option>ビジネス（社内向け）</option><option>丁寧なカジュアル</option></select></div>
+<div><label class="f" for="greet">前置き挨拶</label>
+<select id="greet"><option>追加しない</option><option>いつもお世話になっております。</option><option>お世話になっております。</option><option>お疲れさまです。</option><option>突然のご連絡失礼いたします。</option><option value="thanks">出来事・以前のやり取りへのお礼</option></select></div>
+</div>
+<div id="thxbox" hidden><label class="f" for="thx">お礼の対象<small>任意。空欄なら一般的なお礼文</small></label><input type="text" id="thx" placeholder="例：お打ち合わせのお時間をいただき"></div>
+<details id="aibox">
+<summary>AIで内容に合わせて作成（任意）</summary>
+<label class="chk"><input type="checkbox" id="useai"> AIを使う</label>
+<p class="note" id="aistate">オンにすると、Claudeが元メールの内容を読んで返信を書きます。オフのときは、この画面の中だけで敬語ルールと定型文を使って整えます。</p>
+<label class="f" for="extra">追加の指示<small>任意</small></label>
+<input type="text" id="extra" placeholder="例：来週水曜の午後なら可能と伝える">
+<label class="f" for="name">署名に使う名前<small>任意</small></label>
+<input type="text" id="name" placeholder="例：山田">
+</details>
+<label class="chk"><input type="checkbox" id="keep"> 今回の履歴を残す</label>
+<p class="note">オンにした回の入力と結果を、このブラウザに保存します。</p>
+<div class="btns"><button class="go" id="run">チェック・返信案を作成</button><button id="clear" style="margin-top:18px">入力を消す</button></div>
+</section>
+
+<section class="card" aria-labelledby="res-h" aria-live="polite">
+<div class="res-head"><h2 id="res-h">結果</h2><div class="btns"><button id="copy" hidden>返信文をコピー</button></div></div>
+<div id="res"><p class="empty">メールを入力して実行すると、ここに結果が表示されます。</p></div>
+</section>
+</div>
+</div></main>
+
+<section class="band" style="padding-top:0" aria-labelledby="hist-h"><div class="wrap">
+<section class="card">
+<div class="res-head"><h2 id="hist-h">保存した履歴</h2><button id="histclear" hidden>履歴をすべて消す</button></div>
+<div id="hist" style="margin-top:12px"></div>
+</section>
+</div></section>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='replydesk.history.v1';
+let last=null, sample=null;
+
+const SAMPLE_SRC=`株式会社ミナト企画
+山田様
+
+いつもお世話になっております。
+先日ご依頼いただいた資料の件で、内容を一度打ち合わせで確認させていただけますでしょうか。
+来週のどこかで30分ほどお時間をいただけますと幸いです。
+
+佐藤`;
+const SAMPLE_DRAFT=`佐藤様
+
+ご連絡ありがとうございます！
+了解しました。打ち合わせの件、拝見させていただきました。
+来週でしたら水曜の午後か木曜の午前なら大丈夫ですので、ご都合がよろしかったでしょうか。
+すいませんが、オンラインでお願いできればと思います。`;
+
+// 敬語・言い回しのルール
+const RULES=[
+ [/了解しました|了解です/g,'承知しました','「了解」は目上や社外の相手には軽く聞こえます。'],
+ [/拝見させていただ(き|く)/g,'拝見し','「拝見」自体が謙譲語なので、「させていただく」と重なる二重敬語です。'],
+ [/おっしゃられ/g,'おっしゃ','「おっしゃる」に「られる」を重ねた二重敬語です。'],
+ [/ご覧になられ/g,'ご覧にな','「ご覧になる」に「られる」を重ねた二重敬語です。'],
+ [/お伺いさせていただ/g,'伺','「伺う」に謙譲表現を重ねた過剰敬語です。'],
+ [/よろしかったでしょうか/g,'よろしいでしょうか','過去形にする必要はありません（いわゆるバイト敬語）。'],
+ [/すいません|すみません/g,'申し訳ございません','ビジネスでは「申し訳ございません」が無難です。'],
+ [/ご苦労さま(です)?|ご苦労様(です)?/g,'お疲れさまです','「ご苦労さま」は目上が目下に使う言葉です。'],
+ [/とんでもございません/g,'とんでもないことでございます','「とんでもない」で一語のため、文法上はこの形が正式です。'],
+ [/大丈夫です/g,'差し支えございません','社外向けには「差し支えございません」がより丁寧です。'],
+ [/なら大丈夫/g,'でしたら対応可能','社外向けにはより丁寧な言い方が適しています。'],
+ [/になります。/g,'です。','「〜になります」は変化を表す言葉で、断定の意味では「です」が適切です。'],
+ [/！|!/g,'。','ビジネスメールでは感嘆符は控えるのが一般的です。'],
+];
+
+function greetText(o){
+ if(o.greet==='追加しない') return '';
+ if(o.greet!=='thanks') return o.greet;
+ const c=o.tone==='丁寧なカジュアル', x=o.thx.replace(/^先日(は|の)?/,'');
+ if(x) return `先日は${x}、${c?'':'誠に'}ありがとうございました。`;
+ return c?'先日はありがとうございました。':'先日はご丁寧にご対応いただき、誠にありがとうございました。';
+}
+const out_=()=>$('draft').value.trim()?'校正モード':'作成モード';
+const setMode=()=>{$('mode').textContent=out_()};
+
+function localCheck(text,tone){
+ let t=text, issues=[];
+ for(const [re,to,why] of RULES){
+  if(tone==='丁寧なカジュアル' && /大丈夫|！/.test(re.source)) continue;
+  t=t.replace(re,m=>{issues.push({before:m,after:to,reason:why});return to});
+ }
+ // 長すぎる文
+ t.split(/(?<=。)/).forEach(s=>{const n=[...s.trim()].length; if(n>80) issues.push({before:s.trim().slice(0,20)+'…',after:'2文に分ける',reason:`1文が${n}字あります。60字前後に収めると読みやすくなります。`})});
+ return {text:t,issues};
+}
+
+function nameFrom(src){
+ const lines=src.trim().split(/\n/).map(s=>s.trim()).filter(Boolean);
+ const last=lines[lines.length-1]||'';
+ return last && last.length<=12 && !/[。、]/.test(last) ? last.replace(/(様|さん)$/,'') : '';
+}
+
+function compose(src,pol,tone,greet,extra,me,o_thx){
+ const to=nameFrom(src);
+ const out=tone==='丁寧なカジュアル';
+ const body={
+  '承諾する':out?'ご依頼の件、承知しました。進めさせていただきます。':'ご依頼の件、承知いたしました。喜んでお引き受けいたします。',
+  'お断りする':out?'せっかくお声がけいただいたのですが、今回は見送らせてください。':'せっかくお声がけいただきましたが、誠に恐縮ながら今回は見送らせていただきたく存じます。',
+  '日程を調整する':out?'打ち合わせの件、ありがとうございます。以下の日程でいかがでしょうか。\n・候補1：\n・候補2：':'打ち合わせの件、承知いたしました。以下の日程でご都合はいかがでしょうか。\n・候補1：\n・候補2：\nご都合が合わない場合は、候補日をお知らせいただけますと幸いです。',
+  'お礼を伝える':out?'ご連絡ありがとうございます。とても助かりました。':'ご丁寧にご連絡いただき、誠にありがとうございます。',
+  '確認・質問する':out?'ご連絡ありがとうございます。念のため、1点確認させてください。\n・':'ご連絡ありがとうございます。恐れ入りますが、1点確認させていただけますでしょうか。\n・',
+ };
+ let pick=pol;
+ if(pol==='おまかせ') pick=/日程|打ち合わせ|お時間/.test(src)?'日程を調整する':/ご依頼|お願い/.test(src)?'承諾する':/[？?]/.test(src)?'確認・質問する':'お礼を伝える';
+ const parts=[];
+ if(to) parts.push(`${to}様`,'');
+ const g=greetText({greet,tone,thx:o_thx});
+ if(g) parts.push(g,'');
+ parts.push(body[pick]);
+ if(extra) parts.push(extra.replace(/[。.]?$/,'。'));
+ parts.push('',out?'よろしくお願いします。':'何卒よろしくお願いいたします。');
+ if(me) parts.push('',me);
+ return {text:parts.join('\n'),picked:pick};
+}
+
+function render(r){
+ last=r;
+ const iss=r.issues||[];
+ $('res').innerHTML=`
+ <div class="score"><div><b>${iss.length}</b><span>${r.mode==='校正モード'?'直した箇所':'確認ポイント'}</span></div><div><b style="font-size:20px;padding-top:8px">${esc(r.mode)}</b><span>${esc(r.engine)}</span></div></div>
+ ${iss.length?`<h3>指摘と修正</h3><ul class="iss">${iss.map(i=>`<li><div class="ba"><del>${esc(i.before)}</del><span aria-hidden="true">→</span><ins>${esc(i.after)}</ins></div><div class="why">${esc(i.reason)}</div></li>`).join('')}</ul>`:(r.mode==='校正モード'?'<p>気になる表現は見つかりませんでした。</p>':'')}
+ <h3>整えた返信文</h3>
+ <div class="out" id="final" contenteditable="true" aria-label="整えた返信文（編集できます）"></div>
+ <p class="note">この欄は直接編集できます。</p>`;
+ $('final').textContent=r.text;
+ $('copy').hidden=false;
+}
+
+async function run(){
+ const src=$('src').value.trim(), draft=$('draft').value.trim();
+ if(!src && !draft){toast('元メールか返信案を入力してください');return}
+ const o={pol:$('pol').value,tone:$('tone').value,greet:$('greet').value,extra:$('extra').value.trim(),me:$('name').value.trim(),thx:$('thx').value.trim()};
+ const mode=draft?'校正モード':'作成モード';
+ let r;
+ if($('useai').checked && sample){
+  $('run').disabled=true; $('res').innerHTML='<p class="empty">Claudeが返信を整えています…</p>';
+  try{
+   const prompt=`あなたは日本語ビジネスメールの編集者です。次の条件で${draft?'返信案を校正':'返信文を作成'}してください。
+返信の方針: ${o.pol}
+文体: ${o.tone}
+前置き挨拶: ${o.greet==='追加しない'?'追加しない':o.greet==='thanks'?'元メールの内容や以前のやり取りを踏まえた、具体的な出来事へのお礼の一文'+(o.thx?'（対象: '+o.thx+'）':''):o.greet}
+追加の指示: ${o.extra||'なし'}
+署名の名前: ${o.me||'なし'}
+--- 元メール ---
+${src||'(なし)'}
+--- 返信案 ---
+${draft||'(なし)'}
+---
+JSONのみで答える: {"issues":[{"before":"元の表現","after":"直した表現","reason":"短い理由"}],"reply":"完成した返信本文"}。作成の場合のissuesは送信前に確認すべき点。`;
+   const j=await sample.json(prompt,{modelTier:'default'});
+   r={mode,engine:'Claudeで作成',issues:Array.isArray(j.issues)?j.issues:[],text:String(j.reply||'')};
+  }catch(e){
+   toast(e&&e.code==='rate_limited'?'混み合っています。少し待って再実行してください':'AIを使えなかったため、ルールで整えました');
+   r=null;
+  }
+  $('run').disabled=false;
+ }
+ if(!r){
+  if(draft){
+   const c=localCheck(draft,o.tone);
+   let t=c.text;
+   const g=greetText(o);
+   if(g && !t.includes(g.replace('。',''))){
+    const ls=t.split('\n'); const i=/様$/.test(ls[0]||'')?(ls[1]===''?2:1):0;
+    ls.splice(i,0,g,''); t=ls.join('\n');
+   }
+   if(!/よろしくお願い/.test(t)) {t+='\n\n'+(o.tone==='丁寧なカジュアル'?'よろしくお願いします。':'何卒よろしくお願いいたします。'); c.issues.push({before:'（結びなし）',after:'結びの一文を追加',reason:'締めの挨拶があると印象が整います。'})}
+   if(o.me && !t.trim().endsWith(o.me)) t+='\n\n'+o.me;
+   r={mode,engine:'この画面のルールで校正',issues:c.issues,text:t};
+  }else{
+   const c=compose(src,o.pol,o.tone,o.greet,o.extra,o.me,o.thx);
+   const iss=[{before:'方針',after:c.picked,reason:o.pol==='おまかせ'?'元メールの内容から方針を推定しました。':'選んだ方針で作成しました。'}];
+   if(/候補|・\n|・$/.test(c.text)) iss.push({before:'空欄',after:'具体的に記入',reason:'「・」や候補の後ろを埋めてから送信してください。'});
+   r={mode,engine:'この画面の定型文で作成',issues:iss,text:c.text};
+  }
+ }
+ render(r);
+ if($('keep').checked) save({src,draft,...o,result:r});
+}
+
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return []}}
+function store(a){try{localStorage.setItem(KEY,JSON.stringify(a))}catch(e){toast('このブラウザでは保存できませんでした')}}
+function save(e){const a=load();a.unshift({...e,at:Date.now(),id:String(Date.now())});store(a.slice(0,30));drawHist();toast('履歴に保存しました')}
+function drawHist(){
+ const a=load();
+ $('histclear').hidden=!a.length;
+ $('hist').innerHTML=a.length?`<div class="hist">${a.map(h=>`<article><time>${esc(new Date(h.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))}・${esc(h.result.mode)}</time><p>${esc(h.result.text)}</p><div class="btns"><button data-open="${esc(h.id)}">開く</button><button data-del="${esc(h.id)}">削除</button></div></article>`).join('')}</div>`:'<p class="empty">保存した履歴はありません。</p>';
+}
+$('hist').addEventListener('click',e=>{
+ const b=e.target.closest('button'); if(!b) return;
+ const a=load();
+ if(b.dataset.del){store(a.filter(h=>h.id!==b.dataset.del));drawHist();return}
+ const h=a.find(x=>x.id===b.dataset.open); if(!h) return;
+ $('src').value=h.src;$('draft').value=h.draft;$('pol').value=h.pol;$('tone').value=h.tone;$('greet').value=h.greet;$('thx').value=h.thx||'';$('thxbox').hidden=h.greet!=='thanks';$('extra').value=h.extra||'';$('name').value=h.me||'';
+ setMode();render(h.result);window.scrollTo({top:0,behavior:'smooth'});
+});
+let undoHist=null;
+$('histclear').addEventListener('click',()=>{undoHist=load();store([]);drawHist();toast('履歴を消しました')});
+
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2400)}
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('final').innerText);toast('コピーしました')}catch(e){toast('コピーできませんでした。文を選択してコピーしてください')}});
+$('run').addEventListener('click',run);
+$('clear').addEventListener('click',()=>{$('src').value='';$('draft').value='';setMode()});
+$('draft').addEventListener('input',setMode);
+$('greet').addEventListener('change',()=>{$('thxbox').hidden=$('greet').value!=='thanks'});
+
+$('src').value=SAMPLE_SRC;$('draft').value=SAMPLE_DRAFT;$('name').value='山田';
+setMode();drawHist();
+run();
+
+window.claude?.use?.('sample').then(s=>{sample=s; if(!s){$('useai').disabled=true;$('aistate').textContent='この表示ではAIを使えません。ルールと定型文で整えます。'}}).catch(()=>{$('useai').disabled=true});
+}
+</script>
+</body>
+</html>
