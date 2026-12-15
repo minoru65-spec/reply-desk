@@ -277,11 +277,14 @@ JSONのみで答える: {"issues":[{"before":"確認すべき点","after":"ど�
 
 function checkPrompt(text){
  const o={pol:$('pol').value,tone:$('tone').value};
- const src=$('src').value.trim();
- return `次の日本語メールの返信文を、送信前の最終チェックとして確認してください。
-観点: 敬語の誤り（二重敬語など）、誤字脱字、失礼に聞こえる表現、元メールへの答え漏れ、分かりにくい文、文体（${o.tone}）との不一致、方針（${o.pol}）との不一致。
+ const src=$('src').value.trim(), memo=$('memo').value.trim();
+ return `次の日本語メールの返信文を、送信前の最終チェックとして確認し、必要なら修正してください。
+最優先: 「返信したい内容」に書かれた要点がすべて、意味を変えずに返信文に入っているか。抜けている要点は補い、ずれている所は本人の意図どおりに直すこと。返信したい内容にない日時・約束・条件は加えないこと。
+そのほかの観点: 敬語の誤り（二重敬語など）、誤字脱字、失礼に聞こえる表現、元メールの質問への答え漏れ、分かりにくい文、文体（${o.tone}）との不一致、方針（${o.pol}）との不一致。
 --- 元メール ---
 ${src||'(なし)'}
+--- 返信したい内容（本人のメモ） ---
+${memo||'(なし)'}
 --- チェックする返信文 ---
 ${text}`;
 }
@@ -292,7 +295,7 @@ async function aiCheck(){
  try{
   const j=await sample.json(checkPrompt(text)+`
 ---
-JSONのみで答える: {"verdict":"送信してよい|直した方がよい","summary":"全体の一言評価","issues":[{"before":"該当箇所","after":"直し方","reason":"短い理由"}],"revised":"直した全文（直す点がなければ元のまま）"}`,{modelTier:'default'});
+JSONのみで答える: {"verdict":"送信してよい|直した方がよい","summary":"全体の一言評価","issues":[{"before":"該当箇所（抜けている要点は「（なし）」）","after":"直し方","reason":"短い理由。返信したい内容に関わる指摘は「返信したい内容：」で始める"}],"revised":"返信したい内容も反映して直した全文（直す点がなければ元のまま）"}`,{modelTier:'default'});
   const iss=Array.isArray(j.issues)?j.issues:[];
   $('chkres').innerHTML=`<div class="chk-box"><h3>Claudeのチェック結果</h3><p class="verdict"></p><p id="chksum"></p>
   ${iss.length?`<ul class="iss">${iss.map(i=>`<li><div class="ba"><del>${esc(i.before)}</del><span aria-hidden="true">→</span><ins>${esc(i.after)}</ins></div><div class="why">${esc(i.reason)}</div></li>`).join('')}</ul>`:'<p>指摘はありませんでした。</p>'}
