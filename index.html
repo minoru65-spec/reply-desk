@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>返信デスク</title>
-<meta name="claude:search" content="メールの返信を整えるための作業ツールの試作。受け取ったメールと返信案を貼り付け、方針・文体・挨拶を選ぶと、敬語や言い回しの指摘と整えた返信文が表示される。整えた文はClaudeで送信前チェックもできる。白地に黒と朱色の2カラム構成で、入力欄と結果、保存した履歴が並ぶ。メール校正ツール、ビジネスメール作成支援とも呼べる。">
+<meta name="claude:search" content="メールの返信を整えるための作業ツールの試作。受け取ったメールと返信したい内容のメモを入れ、方針・文体・挨拶を選ぶと、整えた返信文と確認ポイントが表示される。整えた文はClaudeで送信前チェックもできる。白地に黒と朱色の2カラム構成で、入力欄と結果、保存した履歴が並ぶ。メール校正ツール、ビジネスメール作成支援とも呼べる。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -73,18 +73,18 @@ ul.iss li{border-bottom:1px solid var(--line);padding:10px 0}
 <body>
 <header class="band"><div class="wrap">
 <h1>メールの返信を整える</h1>
-<p>返信案を校正するか、元メールから新しい返信を作成できます。</p>
+<p>受け取ったメールと、返信したい内容のメモから、整った返信文を作成します。</p>
 </div></header>
 
 <main class="band"><div class="wrap">
 <div class="grid">
 <section class="card" aria-labelledby="in-h">
-<h2 id="in-h">メールを入力<span class="mode" id="mode">校正モード</span></h2>
+<h2 id="in-h">メールを入力</h2>
 <p class="sample">最初はサンプル文を入れてあります。</p>
-<label class="f" for="src">元メール<small>返信案がある場合は任意</small></label>
+<label class="f" for="src">元メール</label>
 <textarea id="src" placeholder="受け取ったメールを貼り付け"></textarea>
-<label class="f" for="draft">返信案<small>元メールから作る場合は空欄</small></label>
-<textarea id="draft" placeholder="チェックしたい返信文を貼り付け"></textarea>
+<label class="f" for="memo">返信したい内容<small>箇条書きやメモ書きで大丈夫です</small></label>
+<textarea id="memo" placeholder="例：水曜の午後か木曜の午前ならOK&#10;オンラインでお願いしたい&#10;資料は前日までに送ります"></textarea>
 <div class="row3">
 <div><label class="f" for="pol">返信の方針</label>
 <select id="pol"><option>おまかせ</option><option>承諾する</option><option>お断りする</option><option>日程を調整する</option><option>お礼を伝える</option><option>確認・質問する</option></select></div>
@@ -97,9 +97,7 @@ ul.iss li{border-bottom:1px solid var(--line);padding:10px 0}
 <details id="aibox">
 <summary>AIで内容に合わせて作成（任意）</summary>
 <label class="chk"><input type="checkbox" id="useai"> AIを使う</label>
-<p class="note" id="aistate">オンにすると、Claudeが元メールの内容を読んで返信を書きます。オフのときは、この画面の中だけで敬語ルールと定型文を使って整えます。</p>
-<label class="f" for="extra">追加の指示<small>任意</small></label>
-<input type="text" id="extra" placeholder="例：来週水曜の午後なら可能と伝える">
+<p class="note" id="aistate">オンにすると、Claudeが元メールと返信したい内容を読んで自然な返信を書きます。オフのときは、メモを1行ずつ文にして定型文と組み合わせます。</p>
 <label class="f" for="name">署名に使う名前<small>任意</small></label>
 <input type="text" id="name" placeholder="例：山田">
 </details>
@@ -139,12 +137,9 @@ const SAMPLE_SRC=`株式会社ミナト企画
 来週のどこかで30分ほどお時間をいただけますと幸いです。
 
 佐藤`;
-const SAMPLE_DRAFT=`佐藤様
-
-ご連絡ありがとうございます！
-了解しました。打ち合わせの件、拝見させていただきました。
-来週でしたら水曜の午後か木曜の午前なら大丈夫ですので、ご都合がよろしかったでしょうか。
-すいませんが、オンラインでお願いできればと思います。`;
+const SAMPLE_MEMO=`水曜の午後か木曜の午前ならOK
+オンラインでお願いしたい
+資料は前日までに送ります`;
 
 // 敬語・言い回しのルール
 const RULES=[
@@ -170,18 +165,27 @@ function greetText(o){
  if(x) return `先日は${x}、${c?'':'誠に'}ありがとうございました。`;
  return c?'先日はありがとうございました。':'先日はご丁寧にご対応いただき、誠にありがとうございました。';
 }
-const out_=()=>$('draft').value.trim()?'校正モード':'作成モード';
-const setMode=()=>{$('mode').textContent=out_()};
-
 function localCheck(text,tone){
  let t=text, issues=[];
  for(const [re,to,why] of RULES){
   if(tone==='丁寧なカジュアル' && /大丈夫|！/.test(re.source)) continue;
   t=t.replace(re,m=>{issues.push({before:m,after:to,reason:why});return to});
  }
- // 長すぎる文
- t.split(/(?<=。)/).forEach(s=>{const n=[...s.trim()].length; if(n>80) issues.push({before:s.trim().slice(0,20)+'…',after:'2文に分ける',reason:`1文が${n}字あります。60字前後に収めると読みやすくなります。`})});
  return {text:t,issues};
+}
+
+// メモの1行を文の形にする（AIを使わないときの簡易変換）
+function sentence(line,casual){
+ let s=line.replace(/^[\s・\-*●○◯□■>＞\d.、)）]+/,'').trim().replace(/[。.]$/,'');
+ if(!s) return '';
+ const ends=casual?[
+  [/(OK|ＯＫ|ok)$/,'大丈夫です'],[/お願いしたい$/,'お願いできると助かります'],[/したい$/,'したいです'],[/(可能|大丈夫)$/,'$1です']
+ ]:[
+  [/(OK|ＯＫ|ok)$/,'問題ございません'],[/お願いしたい$/,'お願いできますと幸いです'],[/したい$/,'したいと考えております'],[/(可能)$/,'$1です'],[/送ります$/,'お送りいたします'],[/ない$/,'ございません'],[/ます$/,'ます'],[/する$/,'いたします']
+ ];
+ if(!casual) s=s.replace(/なら/g,'でしたら');
+ for(const [re,to] of ends){ if(re.test(s)){ s=s.replace(re,to); break; } }
+ return s+'。';
 }
 
 function nameFrom(src){
@@ -190,35 +194,39 @@ function nameFrom(src){
  return last && last.length<=12 && !/[。、]/.test(last) ? last.replace(/(様|さん)$/,'') : '';
 }
 
-function compose(src,pol,tone,greet,extra,me,o_thx){
+function compose(src,memo,o){
  const to=nameFrom(src);
- const out=tone==='丁寧なカジュアル';
- const body={
-  '承諾する':out?'ご依頼の件、承知しました。進めさせていただきます。':'ご依頼の件、承知いたしました。喜んでお引き受けいたします。',
-  'お断りする':out?'せっかくお声がけいただいたのですが、今回は見送らせてください。':'せっかくお声がけいただきましたが、誠に恐縮ながら今回は見送らせていただきたく存じます。',
-  '日程を調整する':out?'打ち合わせの件、ありがとうございます。以下の日程でいかがでしょうか。\n・候補1：\n・候補2：':'打ち合わせの件、承知いたしました。以下の日程でご都合はいかがでしょうか。\n・候補1：\n・候補2：\nご都合が合わない場合は、候補日をお知らせいただけますと幸いです。',
-  'お礼を伝える':out?'ご連絡ありがとうございます。とても助かりました。':'ご丁寧にご連絡いただき、誠にありがとうございます。',
-  '確認・質問する':out?'ご連絡ありがとうございます。念のため、1点確認させてください。\n・':'ご連絡ありがとうございます。恐れ入りますが、1点確認させていただけますでしょうか。\n・',
+ const cas=o.tone==='丁寧なカジュアル';
+ const intro={
+  '承諾する':cas?'ご依頼の件、承知しました。':'ご依頼の件、承知いたしました。',
+  'お断りする':cas?'せっかくお声がけいただいたのですが、今回は見送らせてください。':'せっかくお声がけいただきましたが、誠に恐縮ながら今回は見送らせていただきたく存じます。',
+  '日程を調整する':cas?'打ち合わせの件、ありがとうございます。':'打ち合わせの件、承知いたしました。',
+  'お礼を伝える':cas?'ご連絡ありがとうございます。':'ご丁寧にご連絡いただき、誠にありがとうございます。',
+  '確認・質問する':cas?'ご連絡ありがとうございます。念のため確認させてください。':'ご連絡ありがとうございます。恐れ入りますが、確認させていただけますでしょうか。',
  };
- let pick=pol;
- if(pol==='おまかせ') pick=/日程|打ち合わせ|お時間/.test(src)?'日程を調整する':/ご依頼|お願い/.test(src)?'承諾する':/[？?]/.test(src)?'確認・質問する':'お礼を伝える';
+ const all=src+'\n'+memo;
+ let pick=o.pol;
+ if(pick==='おまかせ') pick=/断|見送|難しい|できない/.test(memo)?'お断りする':/日程|打ち合わせ|お時間|曜|午前|午後/.test(all)?'日程を調整する':/[？?]|確認/.test(memo)?'確認・質問する':/ご依頼|お願い/.test(src)?'承諾する':'お礼を伝える';
+ const chk=localCheck(memo,o.tone);
+ const lines=chk.text.split(/\n/).map(l=>sentence(l,cas)).filter(Boolean);
  const parts=[];
  if(to) parts.push(`${to}様`,'');
- const g=greetText({greet,tone,thx:o_thx});
+ const g=greetText(o);
  if(g) parts.push(g,'');
- parts.push(body[pick]);
- if(extra) parts.push(extra.replace(/[。.]?$/,'。'));
- parts.push('',out?'よろしくお願いします。':'何卒よろしくお願いいたします。');
- if(me) parts.push('',me);
- return {text:parts.join('\n'),picked:pick};
+ parts.push(intro[pick]);
+ if(lines.length) parts.push(...lines);
+ else if(pick==='日程を調整する') parts.push(cas?'以下の日程でいかがでしょうか。\n・候補1：\n・候補2：':'以下の日程でご都合はいかがでしょうか。\n・候補1：\n・候補2：');
+ parts.push('',cas?'よろしくお願いします。':'何卒よろしくお願いいたします。');
+ if(o.me) parts.push('',o.me);
+ return {text:parts.join('\n'),picked:pick,issues:chk.issues};
 }
 
 function render(r){
  last=r;
  const iss=r.issues||[];
  $('res').innerHTML=`
- <div class="score"><div><b>${iss.length}</b><span>${r.mode==='校正モード'?'直した箇所':'確認ポイント'}</span></div><div><b style="font-size:20px;padding-top:8px">${esc(r.mode)}</b><span>${esc(r.engine)}</span></div></div>
- ${iss.length?`<h3>指摘と修正</h3><ul class="iss">${iss.map(i=>`<li><div class="ba"><del>${esc(i.before)}</del><span aria-hidden="true">→</span><ins>${esc(i.after)}</ins></div><div class="why">${esc(i.reason)}</div></li>`).join('')}</ul>`:(r.mode==='校正モード'?'<p>気になる表現は見つかりませんでした。</p>':'')}
+ <div class="score"><div><b>${iss.length}</b><span>確認ポイント</span></div><div><b style="font-size:20px;padding-top:8px">返信文を作成</b><span>${esc(r.engine)}</span></div></div>
+ ${iss.length?`<h3>確認ポイント</h3><ul class="iss">${iss.map(i=>`<li><div class="ba"><del>${esc(i.before)}</del><span aria-hidden="true">→</span><ins>${esc(i.after)}</ins></div><div class="why">${esc(i.reason)}</div></li>`).join('')}</ul>`:''}
  <h3>整えた返信文</h3>
  <div class="out" id="final" contenteditable="true" aria-label="整えた返信文（編集できます）"></div>
  <p class="note">この欄は直接編集できます。</p>
@@ -230,55 +238,41 @@ function render(r){
 }
 
 async function run(){
- const src=$('src').value.trim(), draft=$('draft').value.trim();
- if(!src && !draft){toast('元メールか返信案を入力してください');return}
- const o={pol:$('pol').value,tone:$('tone').value,greet:$('greet').value,extra:$('extra').value.trim(),me:$('name').value.trim(),thx:$('thx').value.trim()};
- const mode=draft?'校正モード':'作成モード';
+ const src=$('src').value.trim(), memo=$('memo').value.trim();
+ if(!src && !memo){toast('元メールか返信したい内容を入力してください');return}
+ const o={pol:$('pol').value,tone:$('tone').value,greet:$('greet').value,me:$('name').value.trim(),thx:$('thx').value.trim()};
  let r;
  if($('useai').checked && sample){
-  $('run').disabled=true; $('res').innerHTML='<p class="empty">Claudeが返信を整えています…</p>';
+  $('run').disabled=true; $('res').innerHTML='<p class="empty">Claudeが返信を書いています…</p>';
   try{
-   const prompt=`あなたは日本語ビジネスメールの編集者です。次の条件で${draft?'返信案を校正':'返信文を作成'}してください。
+   const prompt=`あなたは日本語ビジネスメールの書き手です。元メールへの返信を、「返信したい内容」のメモに書かれたことを漏れなく、足しすぎずに盛り込んで作成してください。メモにない約束や日時を勝手に加えないこと。
 返信の方針: ${o.pol}
 文体: ${o.tone}
 前置き挨拶: ${o.greet==='追加しない'?'追加しない':o.greet==='thanks'?'元メールの内容や以前のやり取りを踏まえた、具体的な出来事へのお礼の一文'+(o.thx?'（対象: '+o.thx+'）':''):o.greet}
-追加の指示: ${o.extra||'なし'}
 署名の名前: ${o.me||'なし'}
 --- 元メール ---
 ${src||'(なし)'}
---- 返信案 ---
-${draft||'(なし)'}
+--- 返信したい内容（メモ） ---
+${memo||'(なし。元メールに沿って方針どおりに作成)'}
 ---
-JSONのみで答える: {"issues":[{"before":"元の表現","after":"直した表現","reason":"短い理由"}],"reply":"完成した返信本文"}。作成の場合のissuesは送信前に確認すべき点。`;
+JSONのみで答える: {"issues":[{"before":"確認すべき点","after":"どうするか","reason":"短い理由"}],"reply":"完成した返信本文"}。issuesは送信前に本人が確認すべき点（メモが曖昧な所、元メールの質問への答え漏れなど）。なければ空配列。`;
    const j=await sample.json(prompt,{modelTier:'default'});
-   r={mode,engine:'Claudeで作成',issues:Array.isArray(j.issues)?j.issues:[],text:String(j.reply||'')};
+   r={engine:'Claudeで作成',issues:Array.isArray(j.issues)?j.issues:[],text:String(j.reply||'')};
   }catch(e){
-   toast(e&&e.code==='rate_limited'?'混み合っています。少し待って再実行してください':'AIを使えなかったため、ルールで整えました');
+   toast(e&&e.code==='rate_limited'?'混み合っています。少し待って再実行してください':'AIを使えなかったため、定型文で作成しました');
    r=null;
   }
   $('run').disabled=false;
  }
  if(!r){
-  if(draft){
-   const c=localCheck(draft,o.tone);
-   let t=c.text;
-   const g=greetText(o);
-   if(g && !t.includes(g.replace('。',''))){
-    const ls=t.split('\n'); const i=/様$/.test(ls[0]||'')?(ls[1]===''?2:1):0;
-    ls.splice(i,0,g,''); t=ls.join('\n');
-   }
-   if(!/よろしくお願い/.test(t)) {t+='\n\n'+(o.tone==='丁寧なカジュアル'?'よろしくお願いします。':'何卒よろしくお願いいたします。'); c.issues.push({before:'（結びなし）',after:'結びの一文を追加',reason:'締めの挨拶があると印象が整います。'})}
-   if(o.me && !t.trim().endsWith(o.me)) t+='\n\n'+o.me;
-   r={mode,engine:'この画面のルールで校正',issues:c.issues,text:t};
-  }else{
-   const c=compose(src,o.pol,o.tone,o.greet,o.extra,o.me,o.thx);
-   const iss=[{before:'方針',after:c.picked,reason:o.pol==='おまかせ'?'元メールの内容から方針を推定しました。':'選んだ方針で作成しました。'}];
-   if(/候補|・\n|・$/.test(c.text)) iss.push({before:'空欄',after:'具体的に記入',reason:'「・」や候補の後ろを埋めてから送信してください。'});
-   r={mode,engine:'この画面の定型文で作成',issues:iss,text:c.text};
-  }
+  const c=compose(src,memo,o);
+  const iss=[{before:'方針',after:c.picked,reason:o.pol==='おまかせ'?'元メールと返信したい内容から方針を推定しました。':'選んだ方針で作成しました。'},...c.issues];
+  if(memo) iss.push({before:'メモの文',after:'言い回しを確認',reason:'メモを1行ずつ文にしています。AIを使うと、より自然な文章になります。'});
+  if(/候補\d：$/m.test(c.text)) iss.push({before:'空欄',after:'具体的に記入',reason:'候補の後ろを埋めてから送信してください。'});
+  r={engine:'この画面の定型文で作成',issues:iss,text:c.text};
  }
  render(r);
- if($('keep').checked) save({src,draft,...o,result:r});
+ if($('keep').checked) save({src,memo,...o,result:r});
 }
 
 function checkPrompt(text){
@@ -326,15 +320,15 @@ function save(e){const a=load();a.unshift({...e,at:Date.now(),id:String(Date.now
 function drawHist(){
  const a=load();
  $('histclear').hidden=!a.length;
- $('hist').innerHTML=a.length?`<div class="hist">${a.map(h=>`<article><time>${esc(new Date(h.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))}・${esc(h.result.mode)}</time><p>${esc(h.result.text)}</p><div class="btns"><button data-open="${esc(h.id)}">開く</button><button data-del="${esc(h.id)}">削除</button></div></article>`).join('')}</div>`:'<p class="empty">保存した履歴はありません。</p>';
+ $('hist').innerHTML=a.length?`<div class="hist">${a.map(h=>`<article><time>${esc(new Date(h.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))}・${esc(h.result.mode||'返信作成')}</time><p>${esc(h.result.text)}</p><div class="btns"><button data-open="${esc(h.id)}">開く</button><button data-del="${esc(h.id)}">削除</button></div></article>`).join('')}</div>`:'<p class="empty">保存した履歴はありません。</p>';
 }
 $('hist').addEventListener('click',e=>{
  const b=e.target.closest('button'); if(!b) return;
  const a=load();
  if(b.dataset.del){store(a.filter(h=>h.id!==b.dataset.del));drawHist();return}
  const h=a.find(x=>x.id===b.dataset.open); if(!h) return;
- $('src').value=h.src;$('draft').value=h.draft;$('pol').value=h.pol;$('tone').value=h.tone;$('greet').value=h.greet;$('thx').value=h.thx||'';$('thxbox').hidden=h.greet!=='thanks';$('extra').value=h.extra||'';$('name').value=h.me||'';
- setMode();render(h.result);window.scrollTo({top:0,behavior:'smooth'});
+ $('src').value=h.src;$('memo').value=h.memo??h.draft??'';$('pol').value=h.pol;$('tone').value=h.tone;$('greet').value=h.greet;$('thx').value=h.thx||'';$('thxbox').hidden=h.greet!=='thanks';$('name').value=h.me||'';
+render(h.result);window.scrollTo({top:0,behavior:'smooth'});
 });
 let undoHist=null;
 $('histclear').addEventListener('click',()=>{undoHist=load();store([]);drawHist();toast('履歴を消しました')});
@@ -342,16 +336,15 @@ $('histclear').addEventListener('click',()=>{undoHist=load();store([]);drawHist(
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2400)}
 $('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('final').innerText);toast('コピーしました')}catch(e){toast('コピーできませんでした。文を選択してコピーしてください')}});
 $('run').addEventListener('click',run);
-$('clear').addEventListener('click',()=>{$('src').value='';$('draft').value='';setMode()});
-$('draft').addEventListener('input',setMode);
+$('clear').addEventListener('click',()=>{$('src').value='';$('memo').value=''});
 $('greet').addEventListener('change',()=>{$('thxbox').hidden=$('greet').value!=='thanks'});
 
-$('src').value=SAMPLE_SRC;$('draft').value=SAMPLE_DRAFT;$('name').value='山田';
-setMode();drawHist();
+$('src').value=SAMPLE_SRC;$('memo').value=SAMPLE_MEMO;$('name').value='山田';
+drawHist();
 run();
 
 const noAI=()=>{$('useai').disabled=true;$('aistate').textContent='この表示ではページ内でAIを使えません。ルールと定型文で整えます。結果の「Claudeでチェック」からclaude.aiで確認できます。'};
-if(window.claude?.use) window.claude.use('sample').then(s=>{sample=s; if(!s) noAI(); else if(last) render(last)}).catch(noAI); else noAI();
+if(window.claude?.use) window.claude.use('sample').then(s=>{sample=s; if(!s) noAI(); else {$('useai').checked=true; if(last) render(last)}}).catch(noAI); else noAI();
 }
 </script>
 </body>
